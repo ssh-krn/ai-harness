@@ -2,6 +2,8 @@ import { resolve } from "node:path";
 import type { Tool } from "../types.ts";
 import { walk } from "./fsutil.ts";
 
+const LIMIT = 5000;
+
 export const lsTool: Tool = {
   name: "ls",
   description:
@@ -15,15 +17,15 @@ export const lsTool: Tool = {
       dirsOnly: { type: "boolean", description: "Only list directories (default false)" },
     },
   },
-  async execute(args) {
-    const root = resolve(process.cwd(), String(args.path ?? "."));
+  requiresConfirmation: false,
+  async execute(args: Record<string, unknown>): Promise<string> {
+    const root = resolve(process.cwd(), typeof args.path === "string" ? args.path : ".");
     const maxDepth = typeof args.maxDepth === "number" ? args.maxDepth : Infinity;
     const includeHidden = Boolean(args.includeHidden);
     const dirsOnly = Boolean(args.dirsOnly);
 
     const lines: string[] = [];
     let count = 0;
-    const LIMIT = 5000;
     for await (const entry of walk(root, { maxDepth, includeHidden })) {
       if (dirsOnly && !entry.isDirectory) continue;
       lines.push(entry.isDirectory ? `${entry.relPath}/` : entry.relPath);

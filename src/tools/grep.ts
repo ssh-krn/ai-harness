@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Tool } from "../types.ts";
-import { walk } from "./fsutil.ts";
+import { globToRegExp, walk } from "./fsutil.ts";
 
 const MAX_MATCHES = 500;
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // skip files bigger than 5MB
@@ -21,24 +21,24 @@ export const grepTool: Tool = {
     },
     required: ["pattern"],
   },
-  async execute(args) {
-    const root = resolve(process.cwd(), String(args.path ?? "."));
-    const patternStr = String(args.pattern);
+  requiresConfirmation: false,
+  async execute(args: Record<string, unknown>): Promise<string> {
+    if (typeof args.pattern !== "string" || !args.pattern) {
+      throw new Error("Missing required argument: 'pattern'");
+    }
+
+    const root = resolve(process.cwd(), typeof args.path === "string" ? args.path : ".");
     const ignoreCase = Boolean(args.ignoreCase);
     const maxMatches = typeof args.maxMatches === "number" ? args.maxMatches : MAX_MATCHES;
-    const globPattern = args.glob ? String(args.glob) : undefined;
+    const globPattern = typeof args.glob === "string" ? args.glob : undefined;
 
-    let globRe: RegExp | undefined;
-    if (globPattern) {
-      const { globToRegExp } = await import("./fsutil.ts");
-      globRe = globToRegExp(globPattern);
-    }
+    const globRe = globPattern ? globToRegExp(globPattern) : undefined;
 
     let re: RegExp;
     try {
-      re = new RegExp(patternStr, ignoreCase ? "i" : "");
+      re = new RegExp(args.pattern, ignoreCase ? "i" : "");
     } catch (e) {
-      return `invalid regex: ${e instanceof Error ? e.message : String(e)}`;
+      throw new Error(`Invalid regex: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     const results: string[] = [];

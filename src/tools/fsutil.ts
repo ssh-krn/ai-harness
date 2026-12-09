@@ -1,9 +1,9 @@
-import { readdir, stat as fsStat } from "node:fs/promises";
+import { stat as fsStat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 export const DEFAULT_IGNORES = [".git", "node_modules", "dist", "build", ".next", "coverage"];
 
-// turn a glob pattern (supports *, ?, **) into a RegExp that matches a relative,
+// Turn a glob pattern (supports *, ?, **) into a RegExp that matches a relative,
 // forward-slash-normalized path
 export function globToRegExp(pattern: string): RegExp {
   const normalized = pattern.split(sep).join("/");
@@ -15,7 +15,7 @@ export function globToRegExp(pattern: string): RegExp {
         // "**" matches across path segments (including none)
         i++;
         if (normalized[i + 1] === "/") i++;
-        out += "(?:.*\/)?";
+        out += "(?:.*/)?";
       } else {
         out += "[^/]*";
       }
@@ -46,7 +46,7 @@ export type WalkOptions = {
   ignores?: string[];
 };
 
-// recursively walk a directory tree, yielding files and directories (depth-first)
+// Recursively walk a directory tree, yielding files and directories (depth-first)
 export async function* walk(root: string, opts: WalkOptions = {}): AsyncGenerator<WalkEntry> {
   const ignores = opts.ignores ?? DEFAULT_IGNORES;
   const maxDepth = opts.maxDepth ?? Infinity;
@@ -61,9 +61,6 @@ export async function* walk(root: string, opts: WalkOptions = {}): AsyncGenerato
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (!includeHidden && entry.name.startsWith(".") && !ignores.includes(entry.name)) {
-        // hidden files are skipped unless explicitly requested, but still check ignore list below
-      }
       if (shouldIgnore(entry.name, ignores)) continue;
       if (!includeHidden && entry.name.startsWith(".")) continue;
 

@@ -24,8 +24,12 @@ export const statTool: Tool = {
     },
     required: ["path"],
   },
-  async execute(args) {
-    const target = resolve(process.cwd(), String(args.path));
+  requiresConfirmation: false,
+  async execute(args: Record<string, unknown>): Promise<string> {
+    if (typeof args.path !== "string" || !args.path) {
+      throw new Error("Missing required argument: 'path'");
+    }
+    const target = resolve(process.cwd(), args.path);
     const s = await stat(target);
     const type = s.isDirectory() ? "directory" : s.isSymbolicLink() ? "symlink" : s.isFile() ? "file" : "other";
     const lines = [

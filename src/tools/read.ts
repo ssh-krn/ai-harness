@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-
-import { Tool } from "../types.ts";
+import type { Tool } from "../types.ts";
 
 export const readTool: Tool = {
   name: "read",
@@ -16,7 +15,11 @@ export const readTool: Tool = {
     },
     required: ["path"],
   },
-  async execute(args) {
-    return readFile(resolve(process.cwd(), String(args.path)), "utf8");
+  requiresConfirmation: false,
+  async execute(args: Record<string, unknown>): Promise<string> {
+    if (typeof args.path !== "string" || !args.path) {
+      throw new Error("Missing required argument: 'path'");
+    }
+    return readFile(resolve(process.cwd(), args.path), "utf8");
   },
 };

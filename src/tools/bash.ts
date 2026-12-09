@@ -1,11 +1,9 @@
 import { spawn } from "node:child_process";
-import type { Tool } from "../types.ts";
-// // import { findBash } from "./shell.ts";
-// import { truncateTail } from "./truncate.ts";
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import type { Tool } from "../types.ts";
 
-// Which bash to run. On Windows prefer Git Bash by its full path, like pi does:
+// Which bash to run. On Windows prefer Git Bash by its full path:
 // plain "bash" can be the WSL launcher in System32, which sees a different file system.
 export function findBash(): string {
   if (process.platform !== "win32") return "bash";
@@ -28,7 +26,7 @@ export function findBash(): string {
 const MAX_LINES = 2000;
 const MAX_BYTES = 50 * 1024;
 
-// keep the END of the output (errors and results are usually at the bottom) and say what was cut
+// Keep the END of the output (errors and results are usually at the bottom) and say what was cut
 export function truncateTail(text: string, maxLines = MAX_LINES, maxBytes = MAX_BYTES): string {
   const lines = text.split("\n");
   let kept = lines.slice(-maxLines);
@@ -62,6 +60,8 @@ function runBash(command: string, timeoutMs: number): Promise<string> {
   });
 }
 
+const DEFAULT_TIMEOUT_MS = 30_000;
+
 export const bashTool: Tool = {
   name: "bash",
   description: "Run a bash command in the current folder. Returns stdout, stderr and the exit code.",
@@ -73,8 +73,17 @@ export const bashTool: Tool = {
     },
     required: ["command"],
   },
-  async execute(args) {
-    const seconds = typeof args.timeout === "number" ? args.timeout : 30;
-    return truncateTail(await runBash(String(args.command), seconds * 1000));
+  requiresConfirmation: false,
+  timeout: DEFAULT_TIMEOUT_MS,
+  async execute(args: Record<string, unknown>): Promise<string> {
+    if (typeof args.command !== "string" || !args.command.trim()) {
+      throw new Error("Missing required argument: 'command'");
+    }
+    const timeoutMs =
+      typeof args.timeout === "number" && args.timeout > 0
+        ? args.timeout * 1000
+        : (bashTool.timeout ?? DEFAULT_TIMEOUT_MS);
+
+    return truncateTail(await runBash(args.command, timeoutMs));
   },
 };

@@ -96,3 +96,12 @@ export interface Provider {
     opts: StreamOptions
   ): AsyncIterable<StreamEvent>;
 }
+
+export type OrchestratorOptions = {
+  provider: Provider;
+  messages: Message[];
+  model: string;
+  system?: string;
+  tools: Tool[];
+  maxToolRounds?: number;
+};

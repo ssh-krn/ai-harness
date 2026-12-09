@@ -19,26 +19,28 @@ export const findTool: Tool = {
       includeHidden: { type: "boolean", description: "Include dotfiles/dot-directories (default false)" },
     },
   },
-  async execute(args) {
-    const root = resolve(process.cwd(), String(args.path ?? "."));
-    const name = args.name ? String(args.name) : undefined;
-    const globPattern = args.glob ? String(args.glob) : undefined;
-    const regexPattern = args.regex ? String(args.regex) : undefined;
-    const typeFilter = args.type ? String(args.type) : undefined;
+  requiresConfirmation: false,
+  async execute(args: Record<string, unknown>): Promise<string> {
+    const root = resolve(process.cwd(), typeof args.path === "string" ? args.path : ".");
+    const name = typeof args.name === "string" ? args.name : undefined;
+    const globPattern = typeof args.glob === "string" ? args.glob : undefined;
+    const regexPattern = typeof args.regex === "string" ? args.regex : undefined;
+    const typeFilter = typeof args.type === "string" ? args.type : undefined;
     const includeHidden = Boolean(args.includeHidden);
 
     if (!name && !globPattern && !regexPattern) {
-      return "error: provide at least one of 'name', 'glob', or 'regex'";
+      throw new Error("Provide at least one of 'name', 'glob', or 'regex'");
     }
 
     let globRe: RegExp | undefined;
     if (globPattern) globRe = globToRegExp(globPattern);
+
     let regexRe: RegExp | undefined;
     if (regexPattern) {
       try {
         regexRe = new RegExp(regexPattern);
       } catch (e) {
-        return `invalid regex: ${e instanceof Error ? e.message : String(e)}`;
+        throw new Error(`Invalid regex: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
 
