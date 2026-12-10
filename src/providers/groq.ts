@@ -1,3 +1,4 @@
+
 import Groq from "groq-sdk";
 
 import type {
@@ -11,17 +12,19 @@ import type {
 } from "../types.ts";
 
 function mapStopReason(
-  reason: string | null | undefined
+  reason: string | null | undefined,
 ): StopReason {
   if (reason === "length") return "length";
+
   if (reason === "tool_calls" || reason === "function_call") {
     return "toolUse";
   }
+
   return "stop";
 }
 
 function toGroq(
-  messages: Message[]
+  messages: Message[],
 ): Groq.Chat.Completions.ChatCompletionMessageParam[] {
   return messages.map((m) => {
     if (m.role === "user") {
@@ -65,6 +68,43 @@ function toGroq(
   });
 }
 
+type PendingToolCall = {
+  id: string;
+  name: string;
+  arguments: string;
+};
+
+function parseToolArguments(
+  rawArguments: string,
+  toolName: string,
+): Record<string, unknown> {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(rawArguments || "{}");
+  } catch (error) {
+    const reason =
+      error instanceof Error ? error.message : String(error);
+
+    throw new Error(
+      `Failed to parse arguments for tool "${toolName}": ${reason}. ` +
+      `Received: ${rawArguments}`,
+    );
+  }
+
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    Array.isArray(parsed)
+  ) {
+    throw new Error(
+      `Arguments for tool "${toolName}" must be a JSON object`,
+    );
+  }
+
+  return parsed as Record<string, unknown>;
+}
+
 export function createGroq(): Provider {
   const client = new Groq({
     apiKey: process.env.GROQ_API_KEY,
@@ -80,7 +120,6 @@ export function createGroq(): Provider {
       system,
       tools,
     }: StreamOptions): AsyncIterable<StreamEvent> {
-
       const apiMessages = [
         ...(system
           ? [{ role: "system" as const, content: system }]
@@ -102,7 +141,10 @@ export function createGroq(): Provider {
         max_tokens: 2048,
         messages: apiMessages,
         ...(groqTools?.length
-          ? { tools: groqTools, tool_choice: "auto" as const }
+          ? {
+              tools: groqTools,
+              tool_choice: "auto" as const,
+            }
           : {}),
         stream: true,
       });
@@ -115,14 +157,7 @@ export function createGroq(): Provider {
         output: 0,
       };
 
-      const toolCalls = new Map<
-        number,
-        {
-          id: string;
-          name: string;
-          arguments: string;
-        }
-      >();
+      const toolCalls = new Map<number, PendingToolCall>();
 
       for await (const chunk of response) {
         const choice = chunk.choices[0];
@@ -146,8 +181,12 @@ export function createGroq(): Provider {
             arguments: "",
           };
 
-          if (call.id) existing.id += call.id;
+          // The ID is normally provided in the initial chunk.
+          if (call.id) {
+            existing.id = call.id;
+          }
 
+          // Names and arguments may arrive across multiple chunks.
           if (call.function?.name) {
             existing.name += call.function.name;
           }
@@ -180,23 +219,26 @@ export function createGroq(): Provider {
         });
       }
 
-      for (const call of toolCalls.values()) {
+      for (const [index, call] of toolCalls) {
+        if (!call.id || !call.name) {
+          yield {
+            type: "error",
+            error: `Incomplete tool call at index ${index}: ${JSON.stringify(call)}`,
+          };
+
+          return;
+        }
+
         let args: Record<string, unknown>;
 
         try {
-          args = JSON.parse(call.arguments || "{}");
-
-          if (
-            typeof args !== "object" ||
-            args === null ||
-            Array.isArray(args)
-          ) {
-            throw new Error("Tool arguments must be a JSON object");
-          }
-        } catch {
+          args = parseToolArguments(call.arguments, call.name);
+        } catch (error) {
           yield {
             type: "error",
-            error: `Invalid arguments for tool: ${call.name}`,
+            error: error instanceof Error
+              ? error.message
+              : String(error),
           };
 
           return;

@@ -6,16 +6,15 @@ import type {
   StreamEvent,
   Tool,
   ToolCallBlock,
-  ToolSpec
+  ToolSpec,
 } from "../types.ts";
-
 
 export async function* runWithTools({
   provider,
   messages,
   model,
   system,
-  tools: tools,
+  tools,
   maxToolRounds = 5,
 }: OrchestratorOptions): AsyncIterable<StreamEvent> {
   // Keep a separate conversation history.
@@ -97,6 +96,25 @@ export async function* runWithTools({
       (block): block is ToolCallBlock => block.type === "toolCall",
     );
 
+    console.log(`\n========== TOOL ROUND ${toolRounds + 1} ==========`);
+
+    console.log(
+      "ASSISTANT RESPONSE:",
+      assistantMessage.content
+        .filter((block) => block.type === "text")
+        .map((block) => block.text)
+        .join(""),
+    );
+
+    console.log(
+      "REQUESTED TOOLS:",
+      toolCalls.map((call) => ({
+        id: call.id,
+        name: call.name,
+        arguments: call.arguments,
+      })),
+    );
+
     // No tool calls means the model has finished.
     if (toolCalls.length === 0) {
       yield {
@@ -113,7 +131,7 @@ export async function* runWithTools({
     if (toolRounds >= maxToolRounds) {
       yield {
         type: "error",
-        error: "Maximum tool-call rounds reached",
+        error: `Maximum tool-call rounds reached (${maxToolRounds}). The model requested additional tools after ${toolRounds} rounds.`,
       };
       return;
     }
@@ -134,10 +152,14 @@ export async function* runWithTools({
 
         // Do not automatically execute tools requiring confirmation.
         if (tool.requiresConfirmation) {
-          throw new Error("This tool requires user confirmation");
+          throw new Error(
+            `Tool "${toolCall.name}" requires user confirmation`,
+          );
         }
 
         result = await tool.execute(toolCall.arguments);
+        console.log(`TOOL RESULT [${toolCall.name}]:`, result);
+        console.log(`TOOL ERROR: ${isError}`);
       } catch (error) {
         isError = true;
 
@@ -157,6 +179,6 @@ export async function* runWithTools({
       });
     }
 
-    // The loop now calls the provider again with the tool results.
+    // The loop calls the provider again with the tool results.
   }
 }
